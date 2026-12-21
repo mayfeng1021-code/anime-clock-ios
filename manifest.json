@@ -1,0 +1,31 @@
+{
+  "name": "星光動漫時鐘",
+  "short_name": "星光時鐘",
+  "description": "三種日系動漫風格（新海暮光、賽博機甲、魔法星願）的全螢幕互動時鐘，支援離線與床頭常亮模式。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f172a",
+  "theme_color": "#1e1b4b",
+  "lang": "zh-Hant",
+  "icons": [
+    {
+      "src": "./apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

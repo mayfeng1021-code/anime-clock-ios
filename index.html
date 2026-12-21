@@ -1,0 +1,1517 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>星光動漫時鐘</title>
+
+  <!-- iOS Web App / PWA Meta -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="星光時鐘" />
+  <meta name="theme-color" content="#1e1b4b" id="themeColorMeta" />
+  <meta name="format-detection" content="telephone=no" />
+
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0f172a;
+      color: #fffbeb;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Hiragino Sans", "Noto Sans TC", sans-serif;
+      overscroll-behavior: none;
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .app {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding:
+        calc(env(safe-area-inset-top) + 12px)
+        calc(env(safe-area-inset-right) + 16px)
+        calc(env(safe-area-inset-bottom) + 14px)
+        calc(env(safe-area-inset-left) + 16px);
+      cursor: pointer;
+    }
+
+    #bgCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .scanlines {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 1;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+      background: repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 3px,
+        rgba(0, 240, 255, 0.045) 3px,
+        rgba(0, 240, 255, 0.045) 4px
+      );
+    }
+    .scanlines.active {
+      opacity: 1;
+    }
+
+    .night-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(8, 4, 16, 0.56);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.35s ease;
+      z-index: 15;
+    }
+    .night-overlay.active {
+      opacity: 1;
+    }
+
+    /* HUD corner brackets for Mecha theme */
+    .hud-bracket {
+      position: fixed;
+      width: 24px;
+      height: 24px;
+      pointer-events: none;
+      z-index: 2;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+    .hud-active .hud-bracket { opacity: 1; }
+    .hud-tl {
+      top: calc(env(safe-area-inset-top) + 10px);
+      left: calc(env(safe-area-inset-left) + 10px);
+      border-top: 2px solid #22d3ee;
+      border-left: 2px solid #22d3ee;
+    }
+    .hud-tr {
+      top: calc(env(safe-area-inset-top) + 10px);
+      right: calc(env(safe-area-inset-right) + 10px);
+      border-top: 2px solid #f472b6;
+      border-right: 2px solid #f472b6;
+    }
+    .hud-bl {
+      bottom: calc(env(safe-area-inset-bottom) + 10px);
+      left: calc(env(safe-area-inset-left) + 10px);
+      border-bottom: 2px solid #f472b6;
+      border-left: 2px solid #f472b6;
+    }
+    .hud-br {
+      bottom: calc(env(safe-area-inset-bottom) + 10px);
+      right: calc(env(safe-area-inset-right) + 10px);
+      border-bottom: 2px solid #22d3ee;
+      border-right: 2px solid #22d3ee;
+    }
+
+    /* Top utility bar */
+    .top-bar {
+      position: relative;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 36px;
+    }
+
+    .scene-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      transition: all 0.25s ease;
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .icon-btn {
+      height: 34px;
+      min-width: 34px;
+      padding: 0 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(15, 23, 42, 0.38);
+      color: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      cursor: pointer;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      transition: transform 0.14s ease, background 0.2s ease, border-color 0.2s ease;
+    }
+    .icon-btn:active {
+      transform: scale(0.94);
+    }
+    .icon-btn.magical-surface {
+      background: rgba(255, 255, 255, 0.58);
+      border-color: rgba(236, 72, 153, 0.35);
+      color: #6b21a8;
+    }
+
+    /* Main Clock Stage */
+    .stage {
+      position: relative;
+      z-index: 10;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      min-height: 0;
+    }
+
+    .dial-wrap {
+      width: min(68vw, 44vh, 330px);
+      height: min(68vw, 44vh, 330px);
+      flex-shrink: 0;
+      filter: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.28));
+    }
+
+    #clockSvg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .info-panel {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 8px;
+    }
+
+    .digital-row {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      font-family: ui-rounded, "SF Pro Rounded", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+    }
+
+    .ampm {
+      font-size: 16px;
+      font-weight: 700;
+      display: none;
+    }
+    .ampm.show {
+      display: inline;
+    }
+
+    .hm {
+      font-size: clamp(54px, 14vw, 92px);
+      font-weight: 700;
+      line-height: 0.96;
+    }
+
+    .sec {
+      font-size: clamp(24px, 5.5vw, 36px);
+      font-weight: 700;
+      opacity: 0.92;
+    }
+
+    .anime-ink {
+      text-shadow: 0 3px 16px rgba(0, 0, 0, 0.45), 0 0 1px rgba(0, 0, 0, 0.8);
+    }
+
+    .date-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: clamp(14px, 3.6vw, 18px);
+      font-weight: 600;
+    }
+
+    .weekday-stamp {
+      padding: 2px 9px;
+      border-radius: 7px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .meta-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      opacity: 0.86;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .mecha-bar {
+      width: 210px;
+      margin-top: 2px;
+      display: none;
+    }
+    .mecha-bar.show {
+      display: block;
+    }
+    .mecha-bar-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-family: ui-monospace, monospace;
+      color: #67e8f9;
+      margin-bottom: 4px;
+    }
+    .mecha-track {
+      height: 6px;
+      width: 100%;
+      background: rgba(8, 51, 68, 0.85);
+      border: 1px solid rgba(34, 211, 238, 0.5);
+      overflow: hidden;
+    }
+    .mecha-fill {
+      height: 100%;
+      width: 50%;
+      background: linear-gradient(90deg, #22d3ee, #f472b6);
+    }
+
+    /* Bottom Dock */
+    .dock {
+      position: relative;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      transition: opacity 0.28s ease, transform 0.28s ease;
+    }
+    .dock.hidden-ui {
+      opacity: 0;
+      transform: translateY(18px);
+      pointer-events: none;
+    }
+
+    .dock-panel {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      max-width: 560px;
+      padding: 8px 10px;
+      border-radius: 20px;
+      background: rgba(15, 23, 42, 0.42);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+    }
+    .dock-panel.magical-surface {
+      background: rgba(255, 255, 255, 0.62);
+      border-color: rgba(236, 72, 153, 0.35);
+      box-shadow: 0 10px 30px rgba(168, 85, 247, 0.16);
+    }
+
+    .dock-btn {
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.08);
+      color: inherit;
+      padding: 7px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.18s ease;
+    }
+    .dock-btn:active {
+      transform: scale(0.95);
+    }
+    .dock-btn.active {
+      background: #fde68a;
+      border-color: #fef3c7;
+      color: #1e1b4b;
+    }
+    .theme-mecha .dock-btn.active {
+      background: #22d3ee;
+      border-color: #a5f3fc;
+      color: #020617;
+    }
+    .theme-magical .dock-btn {
+      border-color: rgba(192, 132, 252, 0.45);
+      background: rgba(255, 255, 255, 0.55);
+      color: #6b21a8;
+    }
+    .theme-magical .dock-btn.active {
+      background: #ec4899;
+      border-color: #f472b6;
+      color: #ffffff;
+    }
+
+    .divider {
+      width: 1px;
+      height: 18px;
+      background: rgba(255, 255, 255, 0.22);
+      margin: 0 2px;
+    }
+    .theme-magical .divider {
+      background: rgba(168, 85, 247, 0.28);
+    }
+
+    /* Toast message */
+    .toast {
+      position: fixed;
+      top: calc(env(safe-area-inset-top) + 56px);
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      z-index: 40;
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      background: rgba(15, 23, 42, 0.86);
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      white-space: nowrap;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Modal for iOS install instructions */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(2, 6, 23, 0.62);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .modal-backdrop.open {
+      display: flex;
+    }
+    .modal-card {
+      width: 100%;
+      max-width: 380px;
+      background: #1e1b4b;
+      color: #f8fafc;
+      border: 1px solid rgba(253, 230, 138, 0.35);
+      border-radius: 22px;
+      padding: 20px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      cursor: default;
+    }
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .modal-title {
+      font-size: 17px;
+      font-weight: 700;
+      color: #fef3c7;
+    }
+    .modal-close {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    .modal-steps {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 14px;
+      line-height: 1.5;
+      color: #e2e8f0;
+    }
+    .modal-steps li {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      padding: 8px 10px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.06);
+    }
+    .step-num {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #fde68a;
+      color: #1e1b4b;
+      font-size: 12px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .modal-note {
+      margin-top: 12px;
+      font-size: 12px;
+      color: #cbd5e1;
+      line-height: 1.5;
+    }
+
+    /* SVG animations */
+    @keyframes spinSlow {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    @keyframes spinReverseSlow {
+      from { transform: rotate(360deg); }
+      to { transform: rotate(0deg); }
+    }
+    @keyframes pulseSoft {
+      0%, 100% { opacity: 0.72; transform: scale(1); }
+      50% { opacity: 1; transform: scale(1.08); }
+    }
+    .spin-slow { transform-origin: 150px 150px; animation: spinSlow 48s linear infinite; }
+    .spin-reverse-slow { transform-origin: 150px 150px; animation: spinReverseSlow 36s linear infinite; }
+    .spin-fast-hud { transform-origin: 150px 150px; animation: spinSlow 18s linear infinite; }
+    .pulse-core { transform-origin: 150px 150px; animation: pulseSoft 2.6s ease-in-out infinite; }
+
+    /* Landscape / StandBy bedside layout */
+    @media (orientation: landscape) and (min-width: 560px), (min-width: 760px) {
+      .stage {
+        flex-direction: row;
+        gap: clamp(28px, 6vw, 68px);
+      }
+      .dial-wrap {
+        width: min(64vh, 38vw, 360px);
+        height: min(64vh, 38vw, 360px);
+      }
+      .info-panel {
+        align-items: flex-start;
+        text-align: left;
+      }
+      .hm {
+        font-size: clamp(60px, 10vw, 112px);
+      }
+    }
+
+    @media (max-width: 390px) {
+      .divider { display: none; }
+      .dock-btn { padding: 6px 10px; font-size: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="bgCanvas"></canvas>
+  <div id="scanlineOverlay" class="scanlines"></div>
+  <div class="hud-bracket hud-tl"></div>
+  <div class="hud-bracket hud-tr"></div>
+  <div class="hud-bracket hud-bl"></div>
+  <div class="hud-bracket hud-br"></div>
+  <div id="nightOverlay" class="night-overlay"></div>
+
+  <div class="app" id="appRoot">
+    <!-- Top bar -->
+    <div class="top-bar">
+      <div class="scene-pill" id="scenePill">
+        <span class="dot" id="badgeDot"></span>
+        <span id="badgeText">黄昏の刻</span>
+      </div>
+      <div class="top-actions">
+        <button id="guideBtn" type="button" class="icon-btn" aria-label="iOS 安裝教學" title="iOS 安裝教學">?</button>
+        <button id="hideUiBtn" type="button" class="icon-btn" aria-label="隱藏或顯示控制列" title="隱藏/顯示控制列">◎</button>
+      </div>
+    </div>
+
+    <!-- Main stage -->
+    <main class="stage">
+      <div class="dial-wrap">
+        <svg id="clockSvg" viewBox="0 0 300 300" aria-label="動漫風格類比時鐘">
+          <defs>
+            <radialGradient id="twilightFace" cx="50%" cy="38%" r="62%">
+              <stop offset="0%" stop-color="#3b2f63" stop-opacity="0.72" />
+              <stop offset="60%" stop-color="#1e1b4b" stop-opacity="0.82" />
+              <stop offset="100%" stop-color="#0f172a" stop-opacity="0.9" />
+            </radialGradient>
+            <linearGradient id="twilightRim" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#fde68a" />
+              <stop offset="45%" stop-color="#f9a8d4" />
+              <stop offset="100%" stop-color="#7dd3fc" />
+            </linearGradient>
+
+            <radialGradient id="mechaFace" cx="50%" cy="50%" r="55%">
+              <stop offset="0%" stop-color="#082f49" stop-opacity="0.8" />
+              <stop offset="70%" stop-color="#090d16" stop-opacity="0.9" />
+              <stop offset="100%" stop-color="#020617" stop-opacity="0.96" />
+            </radialGradient>
+            <linearGradient id="mechaRim" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#22d3ee" />
+              <stop offset="50%" stop-color="#38bdf8" />
+              <stop offset="100%" stop-color="#f472b6" />
+            </linearGradient>
+
+            <radialGradient id="magicalFace" cx="50%" cy="42%" r="60%">
+              <stop offset="0%" stop-color="#fff1f2" stop-opacity="0.92" />
+              <stop offset="55%" stop-color="#fce7f3" stop-opacity="0.86" />
+              <stop offset="100%" stop-color="#e9d5ff" stop-opacity="0.9" />
+            </radialGradient>
+            <linearGradient id="magicalRim" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#fcd34d" />
+              <stop offset="50%" stop-color="#f9a8d4" />
+              <stop offset="100%" stop-color="#c084fc" />
+            </linearGradient>
+
+            <filter id="softGlow" x="-30%" y="-30%" width="160%" height="160%">
+              <feGaussianBlur stdDeviation="2.5" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+          <g id="dialBackground"></g>
+          <g id="dialMarks"></g>
+          <g id="dialHands">
+            <g id="hourHand"></g>
+            <g id="minuteHand"></g>
+            <g id="secondHand"></g>
+            <g id="centerCap"></g>
+          </g>
+        </svg>
+      </div>
+
+      <section class="info-panel">
+        <div class="digital-row anime-ink" id="digitalWrap">
+          <span class="ampm" id="ampmText">PM</span>
+          <span class="hm" id="digitalHM">00:00</span>
+          <span class="sec" id="digitalSec">00</span>
+        </div>
+
+        <div class="date-row anime-ink" id="dateRow">
+          <span id="dateText">2026 / 12 / 21 週一</span>
+          <span class="weekday-stamp" id="weekdayBadge">月</span>
+        </div>
+
+        <div class="meta-row" id="metaRow">
+          <span id="tzText">LOCAL</span>
+          <span id="statusTag">點擊螢幕喚起星光</span>
+        </div>
+
+        <div class="mecha-bar" id="mechaBar">
+          <div class="mecha-bar-head">
+            <span>SYNC</span>
+            <span id="mechaMs">000ms</span>
+          </div>
+          <div class="mecha-track">
+            <div class="mecha-fill" id="mechaProgress"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom dock -->
+    <footer class="dock" id="dock">
+      <div class="dock-panel" id="dockPanel">
+        <button class="dock-btn active" data-theme="twilight" type="button">新海暮光</button>
+        <button class="dock-btn" data-theme="mecha" type="button">賽博機甲</button>
+        <button class="dock-btn" data-theme="magical" type="button">魔法星願</button>
+        <div class="divider"></div>
+        <button class="dock-btn" id="formatBtn" type="button">24H</button>
+        <button class="dock-btn active" id="soundBtn" type="button">♪ 音效</button>
+        <button class="dock-btn" id="hourlyBtn" type="button">整點</button>
+        <button class="dock-btn" id="wakeBtn" type="button">常亮</button>
+        <button class="dock-btn" id="nightBtn" type="button">夜燈</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <!-- iOS Install Modal -->
+  <div class="modal-backdrop" id="guideModal" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div class="modal-title" id="guideTitle">加入 iPhone 主畫面</div>
+        <button class="modal-close" id="closeGuideBtn" type="button" aria-label="關閉">×</button>
+      </div>
+      <ol class="modal-steps" id="guideSteps">
+        <li><span class="step-num">1</span><span>用 iPhone 的 <strong>Safari</strong> 開啟這個網頁的 HTTPS 網址。</span></li>
+        <li><span class="step-num">2</span><span>點底部工具列的 <strong>「分享」</strong> 按鈕（方框＋向上箭頭）。</span></li>
+        <li><span class="step-num">3</span><span>往下滑找到 <strong>「加入主畫面」</strong>，點右上角 <strong>「新增」</strong>。</span></li>
+        <li><span class="step-num">4</span><span>從桌面圖示啟動即可<strong>全螢幕、離線運作</strong>，搭配「常亮」＋「夜燈」就能當床頭時鐘！</span></li>
+      </ol>
+      <p class="modal-note" id="standaloneStatus">提示：橫放 iPhone 會自動切換成「左右並排」的床頭鐘版面。</p>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const SVG_NS = 'http://www.w3.org/2000/svg';
+      const el = (tag, attrs = {}, parent = null) => {
+        const node = document.createElementNS(SVG_NS, tag);
+        for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+        if (parent) parent.appendChild(node);
+        return node;
+      };
+
+      const JP_DAYS = ['日', '月', '火', '水', '木', '金', '土'];
+      const ZH_DAYS = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
+
+      const THEMES = {
+        twilight: {
+          themeColor: '#1e1b4b',
+          badge: '黄昏の刻 · MAGIC HOUR',
+          caption: '點擊螢幕喚起流星',
+          badgeBg: 'rgba(255,255,255,0.14)',
+          badgeBorder: 'rgba(253,230,138,0.52)',
+          badgeColor: '#fef3c7',
+          dotColor: '#fde68a',
+          textColor: '#fffbeb',
+          secColor: '#f9a8d4',
+          dateColor: '#e0e7ff',
+          weekBg: 'rgba(249,168,212,0.28)',
+          weekBorder: 'rgba(249,168,212,0.68)',
+          weekColor: '#fdf2f8',
+          metaColor: 'rgba(224,231,255,0.88)',
+          chimeNotes: [523.25, 659.25, 783.99, 1046.5],
+          hourlyNotes: [523.25, 659.25, 783.99, 659.25, 1046.5],
+          scanlines: false,
+          hud: false,
+          light: false
+        },
+        mecha: {
+          themeColor: '#020617',
+          badge: 'UNIT-01 · CHRONO HUD',
+          caption: '點擊啟動脈衝掃描',
+          badgeBg: 'rgba(8,47,73,0.72)',
+          badgeBorder: 'rgba(34,211,238,0.75)',
+          badgeColor: '#67e8f9',
+          dotColor: '#f472b6',
+          textColor: '#ecfeff',
+          secColor: '#22d3ee',
+          dateColor: '#bae6fd',
+          weekBg: 'rgba(244,114,182,0.24)',
+          weekBorder: 'rgba(244,114,182,0.78)',
+          weekColor: '#fce7f3',
+          metaColor: 'rgba(103,232,249,0.86)',
+          chimeNotes: [440, 554.37, 659.25, 880],
+          hourlyNotes: [440, 659.25, 554.37, 880],
+          scanlines: true,
+          hud: true,
+          light: false
+        },
+        magical: {
+          themeColor: '#fce7f3',
+          badge: '星の契約 · STARLIGHT',
+          caption: '點擊綻放櫻花星芒',
+          badgeBg: 'rgba(255,255,255,0.62)',
+          badgeBorder: 'rgba(244,114,182,0.65)',
+          badgeColor: '#9d174d',
+          dotColor: '#ec4899',
+          textColor: '#581c87',
+          secColor: '#db2777',
+          dateColor: '#6b21a8',
+          weekBg: 'rgba(236,72,153,0.16)',
+          weekBorder: 'rgba(236,72,153,0.62)',
+          weekColor: '#9d174d',
+          metaColor: 'rgba(107,33,168,0.84)',
+          chimeNotes: [659.25, 783.99, 987.77, 1318.5],
+          hourlyNotes: [659.25, 783.99, 987.77, 1174.66, 1318.5],
+          scanlines: false,
+          hud: false,
+          light: true
+        }
+      };
+
+      // Persistent preferences
+      const STORE_KEY = 'anime_clock_ios_prefs_v1';
+      let prefs = { theme: 'twilight', is24H: true, sound: true, hourly: false, night: false };
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
+        if (saved && typeof saved === 'object') {
+          prefs = { ...prefs, ...saved };
+          if (!THEMES[prefs.theme]) prefs.theme = 'twilight';
+        }
+      } catch {}
+      const savePrefs = () => {
+        try { localStorage.setItem(STORE_KEY, JSON.stringify(prefs)); } catch {}
+      };
+
+      let uiHidden = false;
+      let wakeLock = null;
+      let wakeWanted = false;
+      let audioCtx = null;
+      let lastHourlyKey = '';
+      let toastTimer = null;
+
+      // DOM refs
+      const appRoot = document.getElementById('appRoot');
+      const bgCanvas = document.getElementById('bgCanvas');
+      const ctx = bgCanvas.getContext('2d');
+      const scanlineOverlay = document.getElementById('scanlineOverlay');
+      const nightOverlay = document.getElementById('nightOverlay');
+      const themeColorMeta = document.getElementById('themeColorMeta');
+
+      const dialBackground = document.getElementById('dialBackground');
+      const dialMarks = document.getElementById('dialMarks');
+      const hourHand = document.getElementById('hourHand');
+      const minuteHand = document.getElementById('minuteHand');
+      const secondHand = document.getElementById('secondHand');
+      const centerCap = document.getElementById('centerCap');
+
+      const scenePill = document.getElementById('scenePill');
+      const badgeDot = document.getElementById('badgeDot');
+      const badgeText = document.getElementById('badgeText');
+      const digitalWrap = document.getElementById('digitalWrap');
+      const ampmText = document.getElementById('ampmText');
+      const digitalHM = document.getElementById('digitalHM');
+      const digitalSec = document.getElementById('digitalSec');
+      const dateRow = document.getElementById('dateRow');
+      const dateText = document.getElementById('dateText');
+      const weekdayBadge = document.getElementById('weekdayBadge');
+      const metaRow = document.getElementById('metaRow');
+      const tzText = document.getElementById('tzText');
+      const statusTag = document.getElementById('statusTag');
+      const mechaBar = document.getElementById('mechaBar');
+      const mechaMs = document.getElementById('mechaMs');
+      const mechaProgress = document.getElementById('mechaProgress');
+
+      const dock = document.getElementById('dock');
+      const dockPanel = document.getElementById('dockPanel');
+      const guideBtn = document.getElementById('guideBtn');
+      const hideUiBtn = document.getElementById('hideUiBtn');
+      const formatBtn = document.getElementById('formatBtn');
+      const soundBtn = document.getElementById('soundBtn');
+      const hourlyBtn = document.getElementById('hourlyBtn');
+      const wakeBtn = document.getElementById('wakeBtn');
+      const nightBtn = document.getElementById('nightBtn');
+      const toast = document.getElementById('toast');
+      const guideModal = document.getElementById('guideModal');
+      const closeGuideBtn = document.getElementById('closeGuideBtn');
+      const standaloneStatus = document.getElementById('standaloneStatus');
+
+      try {
+        const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        tzText.textContent = tz ? tz.replace('_', ' ') : 'LOCAL';
+      } catch {
+        tzText.textContent = 'LOCAL';
+      }
+
+      const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+      if (isStandalone) {
+        standaloneStatus.textContent = '目前已在「主畫面全螢幕模式」中運行 ✓ 橫放 iPhone 可切換床頭鐘版面。';
+      }
+
+      function showToast(msg) {
+        toast.textContent = msg;
+        toast.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.remove('show'), 2100);
+      }
+
+      // Build SVG Dial
+      function buildDial(themeKey) {
+        dialBackground.innerHTML = '';
+        dialMarks.innerHTML = '';
+        hourHand.innerHTML = '';
+        minuteHand.innerHTML = '';
+        secondHand.innerHTML = '';
+        centerCap.innerHTML = '';
+
+        if (themeKey === 'twilight') {
+          el('circle', { cx: 150, cy: 150, r: 138, fill: 'none', stroke: '#fde68a', 'stroke-width': 1, 'stroke-opacity': 0.35, 'stroke-dasharray': '3 6' }, dialBackground);
+          el('circle', { cx: 150, cy: 150, r: 128, fill: 'url(#twilightFace)', stroke: 'url(#twilightRim)', 'stroke-width': 4.5 }, dialBackground);
+          el('circle', { cx: 150, cy: 150, r: 121, fill: 'none', stroke: 'rgba(255,255,255,0.28)', 'stroke-width': 1.2 }, dialBackground);
+
+          const orbit = el('g', { class: 'spin-slow' }, dialBackground);
+          el('circle', { cx: 150, cy: 150, r: 96, fill: 'none', stroke: 'rgba(253,230,138,0.25)', 'stroke-width': 1, 'stroke-dasharray': '2 10' }, orbit);
+          el('circle', { cx: 150, cy: 54, r: 3.2, fill: '#fef08a', filter: 'url(#softGlow)' }, orbit);
+          el('circle', { cx: 246, cy: 150, r: 2.2, fill: '#f9a8d4' }, orbit);
+          el('circle', { cx: 150, cy: 246, r: 2.6, fill: '#7dd3fc' }, orbit);
+          el('path', { d: 'M158 106 A26 26 0 1 0 176 144 A20 20 0 1 1 158 106 Z', fill: 'rgba(253,230,138,0.14)' }, dialBackground);
+
+          for (let i = 0; i < 60; i++) {
+            const ang = i * 6 * Math.PI / 180;
+            const isHour = i % 5 === 0;
+            const isCardinal = i % 15 === 0;
+            const r1 = isCardinal ? 105 : isHour ? 109 : 114;
+            el('line', {
+              x1: 150 + Math.sin(ang) * r1, y1: 150 - Math.cos(ang) * r1,
+              x2: 150 + Math.sin(ang) * 119, y2: 150 - Math.cos(ang) * 119,
+              stroke: isCardinal ? '#fde68a' : isHour ? '#fdf2f8' : 'rgba(224,231,255,0.45)',
+              'stroke-width': isCardinal ? 3.2 : isHour ? 2 : 1,
+              'stroke-linecap': 'round'
+            }, dialMarks);
+          }
+          [[12, 0], [3, 90], [6, 180], [9, 270]].forEach(([n, deg]) => {
+            const a = deg * Math.PI / 180;
+            const t = el('text', {
+              x: 150 + Math.sin(a) * 86, y: 150 - Math.cos(a) * 86 + 6,
+              'text-anchor': 'middle', fill: '#fef3c7', 'font-size': 18, 'font-weight': 700,
+              'font-family': 'ui-serif, Georgia, serif', filter: 'url(#softGlow)'
+            }, dialMarks);
+            t.textContent = n;
+          });
+
+          el('path', { d: 'M145.5 156 L147.2 92 L150 82 L152.8 92 L154.5 156 Z', fill: '#fef3c7', stroke: '#312e81', 'stroke-width': 1.2, 'stroke-linejoin': 'round' }, hourHand);
+          el('circle', { cx: 150, cy: 106, r: 5, fill: 'none', stroke: '#f59e0b', 'stroke-width': 1.8 }, hourHand);
+          el('path', { d: 'M147 162 L148.4 64 L150 52 L151.6 64 L153 162 Z', fill: '#e0f2fe', stroke: '#1e1b4b', 'stroke-width': 1.1, 'stroke-linejoin': 'round' }, minuteHand);
+          el('polygon', { points: '150,48 154,56 150,64 146,56', fill: '#fde68a' }, minuteHand);
+          el('line', { x1: 150, y1: 176, x2: 150, y2: 44, stroke: '#f9a8d4', 'stroke-width': 1.8, 'stroke-linecap': 'round', filter: 'url(#softGlow)' }, secondHand);
+          el('path', { d: 'M150 36 L152.2 42 L158 44 L152.2 46 L150 52 L147.8 46 L142 44 L147.8 42 Z', fill: '#fef08a', filter: 'url(#softGlow)' }, secondHand);
+          el('circle', { cx: 150, cy: 150, r: 7.5, fill: '#1e1b4b', stroke: '#fde68a', 'stroke-width': 2.2 }, centerCap);
+          el('circle', { cx: 150, cy: 150, r: 3.4, fill: '#f9a8d4', class: 'pulse-core' }, centerCap);
+
+        } else if (themeKey === 'mecha') {
+          const outer = el('g', { class: 'spin-fast-hud' }, dialBackground);
+          el('circle', { cx: 150, cy: 150, r: 138, fill: 'none', stroke: '#22d3ee', 'stroke-width': 2.2, 'stroke-dasharray': '36 18 10 18', 'stroke-opacity': 0.85 }, outer);
+          const rev = el('g', { class: 'spin-reverse-slow' }, dialBackground);
+          el('circle', { cx: 150, cy: 150, r: 112, fill: 'none', stroke: '#f472b6', 'stroke-width': 1.5, 'stroke-dasharray': '6 10 24 10', 'stroke-opacity': 0.72 }, rev);
+          el('circle', { cx: 150, cy: 150, r: 126, fill: 'url(#mechaFace)', stroke: 'url(#mechaRim)', 'stroke-width': 3.5 }, dialBackground);
+          el('line', { x1: 42, y1: 150, x2: 258, y2: 150, stroke: 'rgba(34,211,238,0.16)', 'stroke-width': 1 }, dialBackground);
+          el('line', { x1: 150, y1: 42, x2: 150, y2: 258, stroke: 'rgba(34,211,238,0.16)', 'stroke-width': 1 }, dialBackground);
+          const hexPts = [];
+          for (let i = 0; i < 6; i++) {
+            const a = (i * 60 - 30) * Math.PI / 180;
+            hexPts.push(`${150 + Math.cos(a) * 66},${150 + Math.sin(a) * 66}`);
+          }
+          el('polygon', { points: hexPts.join(' '), fill: 'none', stroke: 'rgba(56,189,248,0.3)', 'stroke-width': 1.4 }, dialBackground);
+
+          for (let i = 0; i < 60; i++) {
+            const ang = i * 6 * Math.PI / 180;
+            const isHour = i % 5 === 0;
+            const isCardinal = i % 15 === 0;
+            const r1 = isCardinal ? 100 : isHour ? 106 : 114;
+            el('line', {
+              x1: 150 + Math.sin(ang) * r1, y1: 150 - Math.cos(ang) * r1,
+              x2: 150 + Math.sin(ang) * 120, y2: 150 - Math.cos(ang) * 120,
+              stroke: isCardinal ? '#f472b6' : isHour ? '#22d3ee' : 'rgba(56,189,248,0.38)',
+              'stroke-width': isCardinal ? 4 : isHour ? 2.4 : 1.2
+            }, dialMarks);
+          }
+          [['12', 0], ['03', 90], ['06', 180], ['09', 270]].forEach(([txt, deg]) => {
+            const a = deg * Math.PI / 180;
+            const t = el('text', {
+              x: 150 + Math.sin(a) * 82, y: 150 - Math.cos(a) * 82 + 5,
+              'text-anchor': 'middle', fill: '#67e8f9', 'font-size': 15, 'font-weight': 700,
+              'font-family': 'ui-monospace, monospace'
+            }, dialMarks);
+            t.textContent = txt;
+          });
+
+          el('path', { d: 'M143 158 L145 96 L150 86 L155 96 L157 158 Z', fill: '#0891b2', stroke: '#cffafe', 'stroke-width': 1.4 }, hourHand);
+          el('line', { x1: 150, y1: 138, x2: 150, y2: 96, stroke: '#f472b6', 'stroke-width': 2.2 }, hourHand);
+          el('path', { d: 'M146.5 162 L147.8 62 L150 48 L152.2 62 L153.5 162 Z', fill: '#22d3ee', stroke: '#082f49', 'stroke-width': 1.1, filter: 'url(#softGlow)' }, minuteHand);
+          el('line', { x1: 150, y1: 174, x2: 150, y2: 38, stroke: '#f472b6', 'stroke-width': 1.8, filter: 'url(#softGlow)' }, secondHand);
+          el('polygon', { points: '150,42 155,50 150,58 145,50', fill: 'none', stroke: '#fde047', 'stroke-width': 1.5 }, secondHand);
+          el('polygon', { points: '150,139 160,150 150,161 140,150', fill: '#020617', stroke: '#22d3ee', 'stroke-width': 2.2 }, centerCap);
+          el('circle', { cx: 150, cy: 150, r: 3.5, fill: '#f472b6', class: 'pulse-core' }, centerCap);
+
+        } else {
+          el('circle', { cx: 150, cy: 150, r: 138, fill: 'none', stroke: '#f472b6', 'stroke-width': 1.6, 'stroke-dasharray': '4 5', 'stroke-opacity': 0.72 }, dialBackground);
+          el('circle', { cx: 150, cy: 150, r: 128, fill: 'url(#magicalFace)', stroke: 'url(#magicalRim)', 'stroke-width': 5 }, dialBackground);
+          const ring = el('g', { class: 'spin-slow' }, dialBackground);
+          el('circle', { cx: 150, cy: 150, r: 118, fill: 'none', stroke: '#d946ef', 'stroke-width': 1.1, 'stroke-dasharray': '3 7', 'stroke-opacity': 0.55 }, ring);
+
+          const starGroup = el('g', { class: 'spin-reverse-slow', opacity: 0.25 }, dialBackground);
+          const tri1 = [], tri2 = [];
+          for (let i = 0; i < 3; i++) {
+            const a1 = (i * 120 - 90) * Math.PI / 180;
+            const a2 = (i * 120 + 90) * Math.PI / 180;
+            tri1.push(`${150 + Math.cos(a1) * 90},${150 + Math.sin(a1) * 90}`);
+            tri2.push(`${150 + Math.cos(a2) * 90},${150 + Math.sin(a2) * 90}`);
+          }
+          el('polygon', { points: tri1.join(' '), fill: 'none', stroke: '#ec4899', 'stroke-width': 2 }, starGroup);
+          el('polygon', { points: tri2.join(' '), fill: 'none', stroke: '#a855f7', 'stroke-width': 2 }, starGroup);
+
+          for (let i = 0; i < 12; i++) {
+            const a = i * 30 * Math.PI / 180;
+            el('circle', { cx: 150 + Math.sin(a) * 112, cy: 150 - Math.cos(a) * 112, r: i % 3 === 0 ? 4 : 2.3, fill: i % 3 === 0 ? '#f59e0b' : '#ec4899' }, dialMarks);
+          }
+          [['XII', 0], ['III', 90], ['VI', 180], ['IX', 270]].forEach(([txt, deg]) => {
+            const a = deg * Math.PI / 180;
+            const t = el('text', {
+              x: 150 + Math.sin(a) * 86, y: 150 - Math.cos(a) * 86 + 6,
+              'text-anchor': 'middle', fill: '#86198f', 'font-size': 16, 'font-weight': 700,
+              'font-family': 'ui-serif, Georgia, serif'
+            }, dialMarks);
+            t.textContent = txt;
+          });
+
+          el('path', { d: 'M146 156 L147 94 L150 84 L153 94 L154 156 Z', fill: '#ec4899', stroke: '#831843', 'stroke-width': 1.2 }, hourHand);
+          el('path', { d: 'M148 112 Q132 104 128 96 Q138 99 149 105 Z', fill: '#fdf2f8', stroke: '#db2777', 'stroke-width': 1 }, hourHand);
+          el('path', { d: 'M152 112 Q168 104 172 96 Q162 99 151 105 Z', fill: '#fdf2f8', stroke: '#db2777', 'stroke-width': 1 }, hourHand);
+          el('line', { x1: 150, y1: 162, x2: 150, y2: 56, stroke: '#9333ea', 'stroke-width': 3.5, 'stroke-linecap': 'round' }, minuteHand);
+          el('path', { d: 'M150 42 L153.2 50 L162 50.8 L155.2 56.2 L157.3 64.5 L150 59.8 L142.7 64.5 L144.8 56.2 L138 50.8 L146.8 50 Z', fill: '#fcd34d', stroke: '#b45309', 'stroke-width': 1.1 }, minuteHand);
+          el('line', { x1: 150, y1: 174, x2: 150, y2: 40, stroke: '#ec4899', 'stroke-width': 1.6, 'stroke-dasharray': '6 2' }, secondHand);
+          el('circle', { cx: 150, cy: 40, r: 3.5, fill: '#f472b6', stroke: '#fff', 'stroke-width': 1 }, secondHand);
+          el('circle', { cx: 150, cy: 150, r: 8.5, fill: '#fcd34d', stroke: '#be185d', 'stroke-width': 2 }, centerCap);
+          el('circle', { cx: 150, cy: 150, r: 4, fill: '#ec4899', class: 'pulse-core' }, centerCap);
+        }
+      }
+
+      function applyTheme(themeKey) {
+        prefs.theme = themeKey;
+        const t = THEMES[themeKey];
+
+        document.body.className = `theme-${themeKey}` + (t.hud ? ' hud-active' : '');
+        document.body.style.background = t.themeColor;
+        themeColorMeta.setAttribute('content', t.themeColor);
+
+        document.querySelectorAll('[data-theme]').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.theme === themeKey);
+        });
+
+        scanlineOverlay.classList.toggle('active', t.scanlines);
+        mechaBar.classList.toggle('show', themeKey === 'mecha');
+        dockPanel.classList.toggle('magical-surface', t.light);
+        guideBtn.classList.toggle('magical-surface', t.light);
+        hideUiBtn.classList.toggle('magical-surface', t.light);
+
+        scenePill.style.background = t.badgeBg;
+        scenePill.style.border = `1px solid ${t.badgeBorder}`;
+        scenePill.style.color = t.badgeColor;
+        badgeDot.style.background = t.dotColor;
+        badgeText.textContent = t.badge;
+
+        digitalWrap.style.color = t.textColor;
+        digitalWrap.classList.toggle('anime-ink', !t.light);
+        digitalSec.style.color = t.secColor;
+        ampmText.style.color = t.secColor;
+
+        dateRow.style.color = t.dateColor;
+        dateRow.classList.toggle('anime-ink', !t.light);
+        weekdayBadge.style.background = t.weekBg;
+        weekdayBadge.style.border = `1px solid ${t.weekBorder}`;
+        weekdayBadge.style.color = t.weekColor;
+
+        metaRow.style.color = t.metaColor;
+        statusTag.textContent = t.caption;
+
+        buildDial(themeKey);
+        initParticles();
+        savePrefs();
+      }
+
+      function syncToggleButtons() {
+        formatBtn.textContent = prefs.is24H ? '24H' : '12H';
+        soundBtn.classList.toggle('active', prefs.sound);
+        soundBtn.textContent = prefs.sound ? '♪ 音效' : '✕ 靜音';
+        hourlyBtn.classList.toggle('active', prefs.hourly);
+        nightBtn.classList.toggle('active', prefs.night);
+        nightOverlay.classList.toggle('active', prefs.night);
+      }
+
+      // Audio
+      function playNotes(notes, volume = 0.065, step = 0.08) {
+        try {
+          if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          const now = audioCtx.currentTime;
+          notes.forEach((freq, idx) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = prefs.theme === 'mecha' ? 'triangle' : 'sine';
+            osc.frequency.setValueAtTime(freq, now + idx * step);
+            gain.gain.setValueAtTime(0.0001, now + idx * step);
+            gain.gain.exponentialRampToValueAtTime(volume, now + idx * step + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * step + 0.65);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now + idx * step);
+            osc.stop(now + idx * step + 0.7);
+          });
+        } catch {}
+      }
+
+      function playChime() {
+        if (!prefs.sound) return;
+        playNotes(THEMES[prefs.theme].chimeNotes);
+      }
+
+      // Screen Wake Lock (for iOS bedside mode)
+      async function requestWakeLock() {
+        if (!('wakeLock' in navigator)) {
+          showToast('此版本瀏覽器不支援螢幕常亮');
+          wakeWanted = false;
+          wakeBtn.classList.remove('active');
+          return;
+        }
+        try {
+          wakeLock = await navigator.wakeLock.request('screen');
+          wakeBtn.classList.add('active');
+          wakeLock.addEventListener('release', () => {
+            if (!wakeWanted) wakeBtn.classList.remove('active');
+          });
+        } catch {
+          wakeBtn.classList.remove('active');
+          showToast('無法啟用螢幕常亮（請確認是否為省電模式）');
+        }
+      }
+
+      async function toggleWakeLock() {
+        if (wakeWanted) {
+          wakeWanted = false;
+          if (wakeLock) {
+            try { await wakeLock.release(); } catch {}
+            wakeLock = null;
+          }
+          wakeBtn.classList.remove('active');
+          showToast('已關閉螢幕常亮');
+        } else {
+          wakeWanted = true;
+          await requestWakeLock();
+          if (wakeLock) showToast('已開啟床頭常亮模式');
+        }
+      }
+
+      document.addEventListener('visibilitychange', () => {
+        if (wakeWanted && document.visibilityState === 'visible') {
+          requestWakeLock();
+        }
+      });
+
+      // Canvas Background Animation
+      let width = window.innerWidth;
+      let height = window.innerHeight;
+      let stars = [], clouds = [], petals = [], hexes = [], comets = [], bursts = [];
+
+      function resizeCanvas() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = window.innerWidth;
+        height = window.innerHeight;
+        bgCanvas.width = Math.round(width * dpr);
+        bgCanvas.height = Math.round(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function initParticles() {
+        const starCount = Math.min(85, Math.max(42, Math.round((width * height) / 10000)));
+        stars = Array.from({ length: starCount }, () => ({
+          x: Math.random() * width,
+          y: Math.random() * height * 0.82,
+          r: Math.random() * 1.9 + 0.7,
+          phase: Math.random() * Math.PI * 2,
+          speed: Math.random() * 0.035 + 0.014,
+          diamond: Math.random() > 0.62
+        }));
+
+        clouds = Array.from({ length: 5 }, (_, i) => ({
+          x: (width / 4) * i,
+          y: height * (0.66 + (i % 2) * 0.14),
+          rx: 120 + Math.random() * 90,
+          ry: 32 + Math.random() * 24,
+          vx: 0.12 + Math.random() * 0.14,
+          alpha: 0.16 + Math.random() * 0.14
+        }));
+
+        petals = Array.from({ length: 28 }, () => ({
+          x: Math.random() * width,
+          y: Math.random() * height,
+          vx: -(0.35 + Math.random() * 0.5),
+          vy: 0.5 + Math.random() * 0.75,
+          size: 5 + Math.random() * 5.5,
+          rot: Math.random() * Math.PI * 2,
+          vrot: (Math.random() - 0.5) * 0.045,
+          sway: Math.random() * Math.PI * 2
+        }));
+
+        hexes = Array.from({ length: 20 }, () => ({
+          x: Math.random() * width,
+          y: Math.random() * height,
+          size: 10 + Math.random() * 22,
+          vy: -(0.22 + Math.random() * 0.45),
+          alpha: 0.08 + Math.random() * 0.16
+        }));
+      }
+
+      function spawnComet(x = null, y = null) {
+        comets.push({
+          x: x !== null ? x : Math.random() * width * 0.65 + width * 0.25,
+          y: y !== null ? y : Math.random() * height * 0.28,
+          vx: -6 - Math.random() * 2.5,
+          vy: 2.8 + Math.random() * 1.4,
+          life: 1
+        });
+      }
+
+      function spawnBurst(cx, cy) {
+        const count = prefs.theme === 'mecha' ? 14 : 20;
+        for (let i = 0; i < count; i++) {
+          const ang = (i / count) * Math.PI * 2 + Math.random() * 0.25;
+          const spd = 1.8 + Math.random() * 3.2;
+          bursts.push({
+            x: cx, y: cy,
+            vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+            size: prefs.theme === 'magical' ? 5.5 + Math.random() * 3.5 : 3.5 + Math.random() * 2.5,
+            life: 1,
+            color:
+              prefs.theme === 'twilight' ? ['#fef08a', '#f9a8d4', '#7dd3fc'][i % 3] :
+              prefs.theme === 'mecha' ? ['#22d3ee', '#f472b6', '#fde047'][i % 3] :
+              ['#ec4899', '#fcd34d', '#c084fc'][i % 3]
+          });
+        }
+        if (prefs.theme === 'twilight') spawnComet(Math.min(width - 20, cx + 140), Math.max(20, cy - 110));
+      }
+
+      function drawDiamondStar(x, y, r, color, alpha) {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(x, y - r * 2.1);
+        ctx.lineTo(x + r * 0.55, y - r * 0.55);
+        ctx.lineTo(x + r * 2.1, y);
+        ctx.lineTo(x + r * 0.55, y + r * 0.55);
+        ctx.lineTo(x, y + r * 2.1);
+        ctx.lineTo(x - r * 0.55, y + r * 0.55);
+        ctx.lineTo(x - r * 2.1, y);
+        ctx.lineTo(x - r * 0.55, y - r * 0.55);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawBackground(nowMs) {
+        ctx.clearRect(0, 0, width, height);
+
+        if (prefs.theme === 'twilight') {
+          const g = ctx.createLinearGradient(0, 0, 0, height);
+          g.addColorStop(0, '#090d1f');
+          g.addColorStop(0.32, '#1e1b4b');
+          g.addColorStop(0.64, '#581c87');
+          g.addColorStop(0.86, '#db2777');
+          g.addColorStop(1, '#fb923c');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, width, height);
+
+          stars.forEach(s => {
+            s.phase += s.speed;
+            const a = 0.32 + 0.68 * (0.5 + 0.5 * Math.sin(s.phase));
+            if (s.diamond) drawDiamondStar(s.x, s.y, s.r, '#fef9c3', a);
+            else {
+              ctx.globalAlpha = a;
+              ctx.fillStyle = '#e0f2fe';
+              ctx.beginPath();
+              ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.globalAlpha = 1;
+            }
+          });
+
+          clouds.forEach(c => {
+            c.x += c.vx;
+            if (c.x - c.rx > width) c.x = -c.rx;
+            const cg = ctx.createLinearGradient(c.x, c.y - c.ry, c.x, c.y + c.ry);
+            cg.addColorStop(0, `rgba(254,215,170,${c.alpha})`);
+            cg.addColorStop(1, `rgba(244,114,182,${c.alpha * 0.35})`);
+            ctx.fillStyle = cg;
+            ctx.beginPath();
+            ctx.ellipse(c.x, c.y, c.rx, c.ry, 0, 0, Math.PI * 2);
+            ctx.fill();
+          });
+
+          if (Math.random() < 0.004 && comets.length < 2) spawnComet();
+          comets = comets.filter(c => c.life > 0.02);
+          comets.forEach(c => {
+            c.x += c.vx;
+            c.y += c.vy;
+            c.life -= 0.015;
+            const tg = ctx.createLinearGradient(c.x, c.y, c.x - c.vx * 14, c.y - c.vy * 14);
+            tg.addColorStop(0, `rgba(255,251,235,${c.life})`);
+            tg.addColorStop(0.4, `rgba(125,211,252,${c.life * 0.6})`);
+            tg.addColorStop(1, 'rgba(244,114,182,0)');
+            ctx.strokeStyle = tg;
+            ctx.lineWidth = 2.8;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(c.x, c.y);
+            ctx.lineTo(c.x - c.vx * 14, c.y - c.vy * 14);
+            ctx.stroke();
+            drawDiamondStar(c.x, c.y, 2.4, '#ffffff', c.life);
+          });
+
+        } else if (prefs.theme === 'mecha') {
+          const g = ctx.createLinearGradient(0, 0, width, height);
+          g.addColorStop(0, '#020617');
+          g.addColorStop(0.55, '#082f49');
+          g.addColorStop(1, '#1e1b4b');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, width, height);
+
+          ctx.strokeStyle = 'rgba(34,211,238,0.12)';
+          ctx.lineWidth = 1;
+          const step = 32;
+          const off = (nowMs * 0.02) % step;
+          for (let x = off; x < width; x += step) {
+            ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke();
+          }
+          for (let y = off; y < height; y += step) {
+            ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
+          }
+
+          hexes.forEach(h => {
+            h.y += h.vy;
+            if (h.y + h.size < 0) { h.y = height + h.size; h.x = Math.random() * width; }
+            ctx.strokeStyle = `rgba(34,211,238,${h.alpha})`;
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            for (let i = 0; i < 6; i++) {
+              const a = (i * 60) * Math.PI / 180;
+              const px = h.x + Math.cos(a) * h.size;
+              const py = h.y + Math.sin(a) * h.size;
+              if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+            ctx.stroke();
+          });
+
+        } else {
+          const g = ctx.createLinearGradient(0, 0, width, height);
+          g.addColorStop(0, '#fdf2f8');
+          g.addColorStop(0.5, '#fae8ff');
+          g.addColorStop(1, '#e0e7ff');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, width, height);
+
+          [
+            { x: width * 0.2, y: height * 0.22, r: 160, c: 'rgba(244,114,182,0.2)' },
+            { x: width * 0.8, y: height * 0.72, r: 180, c: 'rgba(192,132,252,0.2)' },
+            { x: width * 0.65, y: height * 0.18, r: 120, c: 'rgba(253,224,71,0.16)' }
+          ].forEach(o => {
+            const og = ctx.createRadialGradient(o.x, o.y, 0, o.x, o.y, o.r);
+            og.addColorStop(0, o.c);
+            og.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = og;
+            ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2); ctx.fill();
+          });
+
+          stars.slice(0, 22).forEach(s => {
+            s.phase += s.speed;
+            drawDiamondStar(s.x, s.y, s.r * 1.15, '#f59e0b', 0.25 + 0.65 * (0.5 + 0.5 * Math.sin(s.phase)));
+          });
+
+          petals.forEach(p => {
+            p.sway += 0.03;
+            p.x += p.vx + Math.sin(p.sway) * 0.4;
+            p.y += p.vy;
+            p.rot += p.vrot;
+            if (p.y > height + 14) { p.y = -14; p.x = Math.random() * (width + 40); }
+            if (p.x < -14) p.x = width + 14;
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.rot);
+            ctx.fillStyle = 'rgba(244,114,182,0.72)';
+            ctx.beginPath();
+            ctx.moveTo(0, -p.size);
+            ctx.bezierCurveTo(p.size, -p.size * 0.6, p.size * 0.9, p.size * 0.7, 0, p.size);
+            ctx.bezierCurveTo(-p.size * 0.9, p.size * 0.7, -p.size, -p.size * 0.6, 0, -p.size);
+            ctx.fill();
+            ctx.restore();
+          });
+        }
+
+        bursts = bursts.filter(b => b.life > 0.02);
+        bursts.forEach(b => {
+          b.x += b.vx; b.y += b.vy;
+          b.vx *= 0.96; b.vy *= 0.96;
+          b.life -= 0.024;
+          drawDiamondStar(b.x, b.y, b.size * 0.55 * b.life + 0.5, b.color, b.life);
+        });
+      }
+
+      const pad2 = n => String(n).padStart(2, '0');
+
+      function tick(nowMs) {
+        const d = new Date();
+        const ms = d.getMilliseconds();
+        const s = d.getSeconds();
+        const m = d.getMinutes();
+        const h = d.getHours();
+
+        hourHand.setAttribute('transform', `rotate(${((h % 12) + m / 60) * 30} 150 150)`);
+        minuteHand.setAttribute('transform', `rotate(${(m + s / 60) * 6} 150 150)`);
+        secondHand.setAttribute('transform', `rotate(${(s + ms / 1000) * 6} 150 150)`);
+
+        if (prefs.is24H) {
+          ampmText.classList.remove('show');
+          digitalHM.textContent = `${pad2(h)}:${pad2(m)}`;
+        } else {
+          ampmText.classList.add('show');
+          ampmText.textContent = h >= 12 ? 'PM' : 'AM';
+          digitalHM.textContent = `${pad2(h % 12 || 12)}:${pad2(m)}`;
+        }
+        digitalSec.textContent = pad2(s);
+
+        const wd = d.getDay();
+        dateText.textContent = `${d.getFullYear()} / ${pad2(d.getMonth() + 1)} / ${pad2(d.getDate())} ${ZH_DAYS[wd]}`;
+        weekdayBadge.textContent = JP_DAYS[wd];
+
+        if (prefs.theme === 'mecha') {
+          mechaMs.textContent = `${String(ms).padStart(3, '0')}ms`;
+          mechaProgress.style.width = `${((s + ms / 1000) / 60) * 100}%`;
+        }
+
+        // Hourly chime trigger
+        if (prefs.hourly && m === 0 && s === 0) {
+          const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}-${h}`;
+          if (key !== lastHourlyKey) {
+            lastHourlyKey = key;
+            playNotes(THEMES[prefs.theme].hourlyNotes, 0.08, 0.11);
+            spawnBurst(width / 2, height / 2);
+            showToast(`整點報時：${pad2(h)}:00`);
+          }
+        }
+
+        drawBackground(nowMs);
+        requestAnimationFrame(tick);
+      }
+
+      // Events (stopPropagation on UI controls)
+      document.querySelectorAll('[data-theme]').forEach(btn => {
+        btn.addEventListener('click', e => {
+          e.stopPropagation();
+          applyTheme(btn.dataset.theme);
+          spawnBurst(width / 2, height / 2);
+          playChime();
+        });
+      });
+
+      formatBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        prefs.is24H = !prefs.is24H;
+        syncToggleButtons();
+        savePrefs();
+      });
+
+      soundBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        prefs.sound = !prefs.sound;
+        syncToggleButtons();
+        savePrefs();
+        if (prefs.sound) playChime();
+      });
+
+      hourlyBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        prefs.hourly = !prefs.hourly;
+        syncToggleButtons();
+        savePrefs();
+        showToast(prefs.hourly ? '已開啟整點報時（保持開啟時響鈴）' : '已關閉整點報時');
+        if (prefs.hourly) playNotes(THEMES[prefs.theme].hourlyNotes, 0.055, 0.09);
+      });
+
+      wakeBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        toggleWakeLock();
+      });
+
+      nightBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        prefs.night = !prefs.night;
+        syncToggleButtons();
+        savePrefs();
+        showToast(prefs.night ? '已開啟夜間柔光模式' : '已恢復正常亮度');
+      });
+
+      hideUiBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        uiHidden = !uiHidden;
+        dock.classList.toggle('hidden-ui', uiHidden);
+        hideUiBtn.textContent = uiHidden ? '◉' : '◎';
+        showToast(uiHidden ? '已隱藏控制列（點擊右上可顯示）' : '已顯示控制列');
+      });
+
+      guideBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        guideModal.classList.add('open');
+      });
+      closeGuideBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        guideModal.classList.remove('open');
+      });
+      guideModal.addEventListener('click', e => {
+        e.stopPropagation();
+        if (e.target === guideModal) guideModal.classList.remove('open');
+      });
+
+      appRoot.addEventListener('click', e => {
+        spawnBurst(e.clientX, e.clientY);
+        playChime();
+      });
+
+      window.addEventListener('resize', () => {
+        resizeCanvas();
+        initParticles();
+      });
+
+      // Register Service Worker (only over http/https)
+      if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        });
+      }
+
+      // Boot
+      resizeCanvas();
+      syncToggleButtons();
+      applyTheme(prefs.theme);
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>
