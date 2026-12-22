@@ -1,8 +1,9 @@
-const CACHE_NAME = 'anime-clock-ios-v1';
+const CACHE_NAME = 'anime-clock-ios-v2';
 const ASSETS = [
   './',
   './index.html',
   './manifest.json',
+  './manga-bg.jpg',
   './apple-touch-icon.png',
   './icon-192.png',
   './icon-512.png'
