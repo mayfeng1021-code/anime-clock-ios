@@ -52,7 +52,8 @@
     .photo-layer.show {
       opacity: 1;
     }
-    .photo-layer img {
+    .photo-layer img,
+    .photo-layer video {
       width: 100%;
       height: 100%;
       object-fit: cover;
@@ -62,6 +63,10 @@
       animation: kenBurns 16s ease-in-out infinite alternate;
       will-change: transform;
     }
+    .photo-layer video {
+      animation: none;
+      transform: scale(1.03);
+    }
     .photo-vignette {
       position: fixed;
       inset: 0;
@@ -70,18 +75,19 @@
       opacity: 0;
       transition: opacity 0.4s ease;
       background:
-        linear-gradient(180deg, rgba(17, 8, 11, 0.04) 0%, rgba(21, 199, 235, 0.14) 38%, rgba(17, 8, 11, 0.34) 72%, rgba(17, 8, 11, 0.56) 100%);
+        linear-gradient(180deg, rgba(17, 8, 11, 0.02) 0%, rgba(17, 8, 11, 0.08) 55%, rgba(17, 8, 11, 0.30) 100%);
     }
     .photo-vignette.show {
       opacity: 1;
     }
     @media (orientation: landscape) and (min-width: 560px), (min-width: 760px) {
-      .photo-layer img {
+      .photo-layer img,
+      .photo-layer video {
         object-position: left center;
       }
       .photo-vignette {
         background:
-          linear-gradient(108deg, rgba(17, 8, 11, 0.02) 0%, rgba(17, 8, 11, 0.04) 38%, rgba(21, 199, 235, 0.45) 58%, rgba(21, 199, 235, 0.80) 78%, rgba(233, 29, 118, 0.38) 100%);
+          linear-gradient(105deg, rgba(17, 8, 11, 0.00) 0%, rgba(17, 8, 11, 0.00) 48%, rgba(21, 199, 235, 0.14) 72%, rgba(233, 29, 118, 0.16) 100%);
       }
     }
 
@@ -622,6 +628,7 @@
   <!-- Dynamic anime photo layer -->
   <div class="photo-layer show" id="photoLayer">
     <img src="./manga-bg.jpg" alt="日漫背景" id="photoImg" />
+    <video id="photoVideo" autoplay muted loop playsinline webkit-playsinline style="display:none;"></video>
   </div>
   <div class="photo-vignette show" id="photoVignette"></div>
   <canvas id="bgCanvas"></canvas>
@@ -758,6 +765,9 @@
         <button class="dock-btn" data-theme="magical" type="button">魔法星願</button>
         <div class="divider"></div>
         <button class="dock-btn photo-only-btn active" id="photoToggleBtn" type="button">背景圖</button>
+        <button class="dock-btn photo-only-btn" id="mediaPickBtn" type="button">換動圖/影片</button>
+        <button class="dock-btn" id="mediaResetBtn" type="button" style="display:none;">還原預設</button>
+        <input id="mediaInput" type="file" accept="video/*,image/*" style="display:none;" />
         <button class="dock-btn" id="formatBtn" type="button">24H</button>
         <button class="dock-btn active" id="soundBtn" type="button">♪ 音效</button>
         <button class="dock-btn" id="hourlyBtn" type="button">整點</button>
@@ -891,7 +901,7 @@
         }
       };
 
-      const STORE_KEY = 'anime_clock_ios_prefs_v2';
+      const STORE_KEY = 'anime_clock_ios_prefs_v3';
       let prefs = { theme: 'manga', showPhoto: true, is24H: true, sound: true, hourly: false, night: false };
       try {
         const saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
@@ -911,12 +921,14 @@
       let lastHourlyKey = '';
       let toastTimer = null;
       let pointerX = 0, pointerY = 0;
+      let currentObjectUrl = null;
 
       // DOM refs
       const appRoot = document.getElementById('appRoot');
       const photoLayer = document.getElementById('photoLayer');
       const photoVignette = document.getElementById('photoVignette');
       const photoImg = document.getElementById('photoImg');
+      const photoVideo = document.getElementById('photoVideo');
       const mangaFlash = document.getElementById('mangaFlash');
       const bgCanvas = document.getElementById('bgCanvas');
       const ctx = bgCanvas.getContext('2d');
@@ -953,6 +965,9 @@
       const guideBtn = document.getElementById('guideBtn');
       const hideUiBtn = document.getElementById('hideUiBtn');
       const photoToggleBtn = document.getElementById('photoToggleBtn');
+      const mediaPickBtn = document.getElementById('mediaPickBtn');
+      const mediaResetBtn = document.getElementById('mediaResetBtn');
+      const mediaInput = document.getElementById('mediaInput');
       const formatBtn = document.getElementById('formatBtn');
       const soundBtn = document.getElementById('soundBtn');
       const hourlyBtn = document.getElementById('hourlyBtn');
@@ -1003,18 +1018,18 @@
           el('circle', { cx: 150, cy: 150, r: 140, fill: 'none', stroke: '#11080b', 'stroke-width': 3, 'stroke-dasharray': '24 14 8 14' }, outerSpin);
           el('circle', { cx: 150, cy: 150, r: 134, fill: 'none', stroke: '#ffffff', 'stroke-width': 2.2, 'stroke-dasharray': '12 22' }, outerSpin);
 
-          // Main white manga clock face with heavy black comic ink border
-          el('circle', { cx: 150, cy: 150, r: 124, fill: '#ffffff', 'fill-opacity': 0.94, stroke: '#11080b', 'stroke-width': 6 }, dialBackground);
+          // Translucent manga clock face so the background photo shines right through
+          el('circle', { cx: 150, cy: 150, r: 124, fill: '#ffffff', 'fill-opacity': 0.34, stroke: '#11080b', 'stroke-width': 6 }, dialBackground);
 
           // Clipped halftone & diagonal neon pop slashes
           const interior = el('g', { 'clip-path': 'url(#mangaClip)' }, dialBackground);
-          el('rect', { x: 20, y: 20, width: 260, height: 260, fill: 'url(#mangaDots)' }, interior);
-          el('polygon', { points: '170,22 290,22 290,142', fill: '#15c7eb', 'fill-opacity': 0.24 }, interior);
-          el('polygon', { points: '20,210 112,285 20,285', fill: '#e91d76', 'fill-opacity': 0.22 }, interior);
-          el('polygon', { points: '202,20 226,20 110,280 86,280', fill: '#e69ad8', 'fill-opacity': 0.14 }, interior);
+          el('rect', { x: 20, y: 20, width: 260, height: 260, fill: 'url(#mangaDots)', opacity: 0.72 }, interior);
+          el('polygon', { points: '170,22 290,22 290,142', fill: '#15c7eb', 'fill-opacity': 0.22 }, interior);
+          el('polygon', { points: '20,210 112,285 20,285', fill: '#e91d76', 'fill-opacity': 0.20 }, interior);
+          el('polygon', { points: '202,20 226,20 110,280 86,280', fill: '#ffffff', 'fill-opacity': 0.16 }, interior);
 
           // Inner thin ink ring
-          el('circle', { cx: 150, cy: 150, r: 112, fill: 'none', stroke: '#11080b', 'stroke-width': 1.5, 'stroke-dasharray': '4 4', 'stroke-opacity': 0.35 }, dialBackground);
+          el('circle', { cx: 150, cy: 150, r: 112, fill: 'none', stroke: '#11080b', 'stroke-width': 1.6, 'stroke-dasharray': '4 4', 'stroke-opacity': 0.45 }, dialBackground);
 
           // Ticks
           for (let i = 0; i < 60; i++) {
@@ -1035,14 +1050,14 @@
               el('line', {
                 x1: 150 + Math.sin(ang) * r1, y1: 150 - Math.cos(ang) * r1,
                 x2: 150 + Math.sin(ang) * 119, y2: 150 - Math.cos(ang) * 119,
-                stroke: isHour ? '#11080b' : 'rgba(17,8,11,0.42)',
-                'stroke-width': isHour ? 3.5 : 1.4,
+                stroke: isHour ? '#11080b' : 'rgba(17,8,11,0.52)',
+                'stroke-width': isHour ? 3.5 : 1.6,
                 'stroke-linecap': 'square'
               }, dialMarks);
             }
           }
 
-          // Bold skewed pop-manga numerals with cyan/pink hard offset shadows
+          // Bold skewed pop-manga numerals with crisp white halo + cyan/pink offset shadows
           [[12, 0], [3, 90], [6, 180], [9, 270]].forEach(([n, deg]) => {
             const a = deg * Math.PI / 180;
             const x = 150 + Math.sin(a) * 84;
@@ -1056,6 +1071,7 @@
             shadow.textContent = n;
             const main = el('text', {
               x, y, 'text-anchor': 'middle', fill: '#11080b',
+              stroke: '#ffffff', 'stroke-width': 3.2, 'paint-order': 'stroke',
               'font-size': 26, 'font-weight': 900, 'font-style': 'italic',
               'font-family': 'Impact, "Arial Black", sans-serif'
             }, dialMarks);
@@ -1731,13 +1747,120 @@
       appRoot.addEventListener('click', e => { spawnBurst(e.clientX, e.clientY); playChime(); });
       window.addEventListener('resize', () => { resizeCanvas(); initParticles(); });
 
+      // Custom Live Photo video / GIF / image picker + IndexedDB persistence
+      const MEDIA_DB = 'animeClockMediaDB';
+      const MEDIA_STORE = 'bg';
+      function openMediaDB() {
+        return new Promise((resolve, reject) => {
+          try {
+            const req = indexedDB.open(MEDIA_DB, 1);
+            req.onupgradeneeded = () => { req.result.createObjectStore(MEDIA_STORE); };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          } catch (err) { reject(err); }
+        });
+      }
+      async function saveCustomMedia(file) {
+        try {
+          const db = await openMediaDB();
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction(MEDIA_STORE, 'readwrite');
+            tx.objectStore(MEDIA_STORE).put({ blob: file, type: file.type || '', name: file.name || '' }, 'custom');
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error);
+          });
+        } catch {}
+      }
+      async function loadCustomMedia() {
+        try {
+          const db = await openMediaDB();
+          return await new Promise((resolve, reject) => {
+            const tx = db.transaction(MEDIA_STORE, 'readonly');
+            const req = tx.objectStore(MEDIA_STORE).get('custom');
+            req.onsuccess = () => resolve(req.result || null);
+            req.onerror = () => reject(req.error);
+          });
+        } catch { return null; }
+      }
+      async function clearCustomMedia() {
+        try {
+          const db = await openMediaDB();
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction(MEDIA_STORE, 'readwrite');
+            tx.objectStore(MEDIA_STORE).delete('custom');
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error);
+          });
+        } catch {}
+      }
+      function applyCustomMedia(blob, mimeType) {
+        if (currentObjectUrl) { URL.revokeObjectURL(currentObjectUrl); currentObjectUrl = null; }
+        const url = URL.createObjectURL(blob);
+        currentObjectUrl = url;
+        const isVideo = mimeType.startsWith('video/');
+        if (isVideo) {
+          photoImg.style.display = 'none';
+          photoVideo.src = url;
+          photoVideo.style.display = 'block';
+          photoVideo.play().catch(() => {});
+        } else {
+          photoVideo.pause();
+          photoVideo.removeAttribute('src');
+          photoVideo.style.display = 'none';
+          photoImg.src = url;
+          photoImg.style.display = 'block';
+        }
+        mediaResetBtn.style.display = 'inline-flex';
+        prefs.showPhoto = true;
+        syncToggleButtons();
+        applyTheme('manga');
+      }
+      function resetDefaultPhoto() {
+        if (currentObjectUrl) { URL.revokeObjectURL(currentObjectUrl); currentObjectUrl = null; }
+        photoVideo.pause();
+        photoVideo.removeAttribute('src');
+        photoVideo.style.display = 'none';
+        photoImg.src = './manga-bg.jpg';
+        photoImg.style.display = 'block';
+        mediaResetBtn.style.display = 'none';
+        clearCustomMedia();
+        prefs.showPhoto = true;
+        syncToggleButtons();
+        applyTheme('manga');
+        showToast('已還原預設照片背景');
+      }
+
+      mediaPickBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        mediaInput.value = '';
+        mediaInput.click();
+      });
+      mediaInput.addEventListener('change', async e => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        applyCustomMedia(file, file.type || '');
+        await saveCustomMedia(file);
+        showToast(file.type.startsWith('video/') ? '已套用動態影片背景 ✓' : '已套用自訂圖片/動圖背景 ✓');
+      });
+      mediaResetBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        resetDefaultPhoto();
+      });
+
       if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
-        window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').then(reg => {
+            reg.update().catch(() => {});
+          }).catch(() => {});
+        });
       }
 
       resizeCanvas();
       syncToggleButtons();
       applyTheme(prefs.theme);
+      loadCustomMedia().then(item => {
+        if (item && item.blob) applyCustomMedia(item.blob, item.type || item.blob.type || '');
+      });
       requestAnimationFrame(tick);
     })();
   </script>
